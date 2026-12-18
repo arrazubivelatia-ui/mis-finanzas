@@ -60,4 +60,373 @@ td input,td select{width:100%;min-width:105px}
 .budget{padding:14px;border:1px solid #e3edf2;border-radius:12px}
 .budget-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
 .budget-top input{width:120px}
-.budget .track{
+.budget .track{height:10px}
+.budget small{display:block;margin-top:8px;color:#6d8293}
+.over{background:#e05a54}
+.pill{padding:7px 11px;background:#e8f5f1;border-radius:20px;color:#116c5e;font-size:12px}
+.notice{padding:12px 15px;border-radius:11px;background:#fff8e5;color:#785d20;font-size:13px;margin:12px 0}
+.notice.ok{background:#e8f8f1;color:#126447}
+.notice.error{background:#fff0ee;color:#a52d2d}
+.modal{position:fixed;inset:0;background:#0a2434a8;display:none;align-items:center;justify-content:center;padding:16px;z-index:5}
+.modal.show{display:flex}
+.dialog{background:white;border-radius:17px;padding:23px;max-width:550px;width:100%;max-height:90vh;overflow:auto}
+.field{display:grid;gap:5px;margin:10px 0}
+.field input,.field textarea{width:100%}
+code{font-size:12px;word-break:break-all}
+.hidden{display:none!important}
+@media(max-width:760px){
+.grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.budgets{grid-template-columns:1fr}
+.metric{padding:14px}
+.card{padding:15px}
+.pareto-item{grid-template-columns:85px 1fr 95px;font-size:11px}
+.chart{gap:3px}
+.bars{gap:2px}
+.month label{font-size:9px}
+}
+@media(max-width:380px){
+.grid{gap:7px}
+.metric strong{font-size:20px}
+.pareto-item{grid-template-columns:75px 1fr 85px}
+}
+</style>
+</head>
+<body>
+<header>
+<div>
+<h1>✦ Mis finanzas</h1>
+<small>Tu control de ingresos, gastos y ahorro</small>
+</div>
+<div class="row">
+<span id="status" class="pill">Modo local</span>
+<button id="configBtn" class="btn secondary">☁ Sincronización</button>
+</div>
+</header>
+<main class="container">
+<div class="toolbar">
+<div class="row">
+<label for="month">Mes</label><select id="month"></select>
+<label for="year">Año</label><select id="year"></select>
+</div>
+<button id="saveBtn" class="btn">💾 Guardar cambios</button>
+</div>
+<div id="message" aria-live="polite"></div>
+<section class="grid">
+<div class="metric hero"><small>AHORRO DEL AÑO</small><strong id="saving">0,00 €</strong></div>
+<div class="metric"><small>TASA DE AHORRO</small><strong id="rate">0 %</strong></div>
+<div class="metric"><small>INGRESOS ANUALES</small><strong id="annualIncome">0,00 €</strong></div>
+<div class="metric"><small>GASTOS ANUALES</small><strong id="annualExpense">0,00 €</strong></div>
+</section>
+<section class="card">
+<div class="section-title"><h2>Ingresos y gastos por mes</h2><span class="muted">Año seleccionado</span></div>
+<div id="chart" class="chart" role="img" aria-label="Gráfico de ingresos y gastos mensuales"></div>
+<div class="legend">
+<span><i class="dot income"></i>Ingresos</span>
+<span><i class="dot expense"></i>Gastos</span>
+</div>
+</section>
+<section class="card">
+<div class="section-title"><h2>Pareto de gastos del año</h2><span class="muted">Incluye gastos anuales</span></div>
+<div id="yearPareto"></div>
+</section>
+<section class="card">
+<div class="section-title"><h2>Ingresos de <span class="selectedMonth"></span></h2><button class="btn secondary" data-add="income">+ Añadir ingreso</button></div>
+<div class="table-wrap"><table><thead><tr><th>Concepto</th><th>Importe (€)</th><th>Fecha</th><th></th></tr></thead><tbody id="incomeRows"></tbody></table></div>
+</section>
+<section class="card">
+<div class="section-title"><h2>Gastos de <span class="selectedMonth"></span></h2><button class="btn secondary" data-add="expense">+ Añadir gasto</button></div>
+<div class="table-wrap"><table><thead><tr><th>Concepto</th><th>Importe (€)</th><th>Fecha</th><th>Categoría</th><th></th></tr></thead><tbody id="expenseRows"></tbody></table></div>
+</section>
+<section class="card">
+<div class="section-title"><h2>Presupuesto por categorías</h2><span class="muted">Presupuesto del mes seleccionado</span></div>
+<div id="budgets" class="budgets"></div>
+</section>
+<section class="card">
+<div class="section-title"><h2>Pareto de gastos de <span class="selectedMonth"></span></h2></div>
+<div id="monthPareto"></div>
+</section>
+<section class="card">
+<div class="section-title"><h2>Gastos anuales de <span id="annualYear"></span></h2><button class="btn secondary" data-add="annual">+ Añadir gasto anual</button></div>
+<p class="muted">Por ejemplo, seguro del coche. Se suma al total del año, pero no a los gastos de ningún mes.</p>
+<div class="table-wrap"><table><thead><tr><th>Concepto</th><th>Importe (€)</th><th>Fecha</th><th>Categoría</th><th></th></tr></thead><tbody id="annualRows"></tbody></table></div>
+</section>
+</main>
+<div id="modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+<div class="dialog">
+<div class="section-title"><h2 id="modalTitle">Sincronización entre dispositivos</h2><button id="closeModal" class="btn secondary">Cerrar</button></div>
+<p class="muted">Inicia sesión con la misma cuenta en el ordenador y en el móvil para compartir tus datos.</p>
+<div id="authArea" class="hidden">
+<div class="field"><label for="email">Correo electrónico</label><input id="email" type="email" autocomplete="email"></div>
+<div class="field"><label for="password">Contraseña (mínimo 6 caracteres)</label><input id="password" type="password" autocomplete="current-password"></div>
+<div class="row">
+<button id="loginBtn" class="btn">Entrar</button>
+<button id="registerBtn" class="btn secondary">Crear cuenta</button>
+<button id="logoutBtn" class="btn danger hidden">Cerrar sesión</button>
+</div>
+</div>
+<div id="authMessage" aria-live="polite" class="muted" style="margin-top:12px"></div>
+</div>
+</div>
+<script type="module">
+const CATS=['Comida','Regalos','Salud','Ropa','Bares','Restaurantes','Cosmética','Viajes','Transporte','Gasolina','Gastos fijos','Otros','Deporte'];
+const MONTHS=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const $=id=>document.getElementById(id);
+const money=n=>Number(n||0).toLocaleString('es-ES',{style:'currency',currency:'EUR'});
+const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const now=new Date();
+let year=now.getFullYear(),month=now.getMonth(),data={entries:[],budgets:{}},dirty=false,cloud=null,auth=null,db=null,user=null,unsub=null,loading=false;
+const key='mis_finanzas_v1';
+
+function normalize(v){
+return {
+entries:Array.isArray(v?.entries)?v.entries:[],
+budgets:v?.budgets&&typeof v.budgets==='object'?v.budgets:{}
+}
+}
+function localLoad(){
+try{return normalize(JSON.parse(localStorage.getItem(key)))}
+catch{return normalize({})}
+}
+data=normalize({});
+function msg(text,type=''){
+$('message').innerHTML=text?`<div class="notice ${type}">${safe(text)}</div>`:''
+}
+function mark(){
+dirty=true;
+$('saveBtn').textContent='💾 Guardar cambios *'
+}
+function entries(type,period){
+return data.entries.filter(e=>e.type===type&&(type==='annual'?e.year===year:e.year===year&&e.month===period))
+}
+function sum(a){
+return a.reduce((s,e)=>s+(Number(e.amount)||0),0)
+}
+function selectInit(){
+MONTHS.forEach((m,i)=>$('month').add(new Option(m,i)));
+for(let y=2020;y<=2040;y++)$('year').add(new Option(y,y));
+$('month').value=month;
+$('year').value=year
+}
+function renderStats(){
+const income=data.entries.filter(e=>e.type==='income'&&e.year===year),
+expense=data.entries.filter(e=>e.type!=='income'&&e.year===year);
+const inc=sum(income),exp=sum(expense);
+$('saving').textContent=money(inc-exp);
+$('rate').textContent=inc?((inc-exp)/inc*100).toLocaleString('es-ES',{maximumFractionDigits:1})+' %':'0 %';
+$('annualIncome').textContent=money(inc);
+$('annualExpense').textContent=money(exp);
+const monthly=MONTHS.map((_,i)=>({inc:sum(entries('income',i)),exp:sum(entries('expense',i))}));
+const max=Math.max(1,...monthly.flatMap(x=>[x.inc,x.exp]));
+$('chart').innerHTML=monthly.map((v,i)=>`<div class="month"><div class="bars"><div class="bar income" title="${MONTHS[i]}: ingresos ${money(v.inc)}" style="height:${v.inc/max*100}%"></div><div class="bar expense" title="${MONTHS[i]}: gastos ${money(v.exp)}" style="height:${v.exp/max*100}%"></div></div><label>${MONTHS[i].slice(0,3)}</label></div>`).join('');
+pareto('yearPareto',expense);
+pareto('monthPareto',entries('expense',month));
+renderBudgets()
+}
+function pareto(id,list){
+let totals={};
+list.forEach(e=>{
+const cat=e.category||'Otros';
+const amount=Number(e.amount)||0;
+totals[cat]=(totals[cat]||0)+amount
+});
+const sorted=Object.entries(totals).filter(([,v])=>Math.abs(v)>0.000001).sort((a,b)=>b[1]-a[1]),
+positiveTotal=sorted.reduce((s,[,v])=>s+Math.max(0,v),0),
+max=Math.max(1,...sorted.map(([,v])=>Math.max(0,v)));
+let cumulative=0;
+$(id).innerHTML=sorted.length?`<div class="pareto">${sorted.map(([cat,v])=>{
+const positive=v>0;
+if(positive)cumulative+=v;
+const pct=positiveTotal&&positive?(v/positiveTotal*100).toFixed(1)+'%':'—';
+const acum=positiveTotal&&positive?` <small class="muted">(acum. ${(cumulative/positiveTotal*100).toFixed(0)}%)</small>`:'';
+return `<div class="pareto-item"><span>${safe(cat)}</span><div class="track"><div class="fill" style="width:${positive?v/max*100:0}%"></div></div><span class="right">${money(v)} · ${pct}${acum}</span></div>`
+}).join('')}</div>`:'<p class="empty">No hay gastos netos distintos de cero.</p>'
+}
+function renderBudgets(){
+const k=`${year}-${month}`;
+let spent={};
+entries('expense',month).forEach(e=>spent[e.category]=(spent[e.category]||0)+Number(e.amount||0));
+$('budgets').innerHTML=CATS.map(cat=>{
+let b=Number(data.budgets[k]?.[cat]||0),s=spent[cat]||0,p=b?s/b*100:0;
+return `<div class="budget"><div class="budget-top"><strong>${safe(cat)}</strong><input aria-label="Presupuesto de ${safe(cat)}" data-budget="${safe(cat)}" type="number" min="0" step="0.01" value="${b||''}" placeholder="Presupuesto €"></div><div class="track"><div class="fill ${p>100?'over':''}" style="width:${Math.min(100,p)}%"></div></div></div><small>${money(s)} gastados · ${b?p.toFixed(0)+' % del presupuesto':'Sin presupuesto'}</small></div>`
+}).join('')
+}
+function row(e){
+return `<tr data-id="${safe(e.id)}"><td><input data-field="concept" aria-label="Concepto" value="${safe(e.concept)}" placeholder="Concepto"></td><td><input data-field="amount" aria-label="Importe" type="number" step="0.01" value="${e.amount??''}" placeholder="0,00"></td><td><input data-field="date" aria-label="Fecha" type="date" value="${safe(e.date||'')}"></td>${e.type!=='income'?`<td><select data-field="category" aria-label="Categoría">${CATS.map(c=>`<option ${c===e.category?'selected':''}>${safe(c)}</option>`).join('')}</select></td>`:''}<td><button class="icon-btn" data-delete="${safe(e.id)}" aria-label="Eliminar registro">✕</button></td></tr>`
+}
+function renderTables(){
+document.querySelectorAll('.selectedMonth').forEach(x=>x.textContent=MONTHS[month].toLowerCase()+' de '+year);
+$('annualYear').textContent=year;
+for(let [id,list] of [['incomeRows',entries('income',month)],['expenseRows',entries('expense',month)],['annualRows',entries('annual')]])
+$(id).innerHTML=list.length?list.map(row).join(''):`<tr><td colspan="5" class="empty">Sin registros. Pulsa «Añadir» para empezar.</td></tr>`
+}
+function render(){
+renderTables();
+renderStats()
+}
+function add(type){
+let date=type==='annual'?`${year}-01-01`:`${year}-${String(month+1).padStart(2,'0')}-${String(Math.min(now.getDate(),28)).padStart(2,'0')}`;
+data.entries.push({id:crypto.randomUUID(),type,year,month:type==='annual'?null:month,concept:'',amount:0,date,category:'Otros'});
+mark();
+renderTables();
+renderStats()
+}
+async function save(){
+if(loading)return;
+for(const e of data.entries){
+if(!e.concept.trim()){
+msg('Completa el concepto de todos los registros antes de guardar.','error');
+return
+}
+if(!Number.isFinite(Number(e.amount))){
+msg('Revisa los importes: deben ser números válidos.','error');
+return
+}
+}
+loading=true;
+$('saveBtn').disabled=true;
+try{
+if(cloud&&!user){
+msg('Inicia sesión para guardar y sincronizar entre dispositivos.','error');
+return
+}
+if(user&&cloud){
+await cloud.setDoc(cloud.doc(db,'users',user.uid,'finance','main'),data);
+localStorage.setItem(key,JSON.stringify(data));
+msg('Cambios guardados y sincronizados con la nube.','ok')
+}else{
+localStorage.setItem(key,JSON.stringify(data));
+msg('Guardado en este dispositivo. Para sincronizar móvil y ordenador, configura la nube.','ok')
+}
+dirty=false;
+$('saveBtn').textContent='💾 Guardar cambios'
+}catch(e){
+msg('Guardado localmente, pero no se pudo sincronizar: '+e.message,'error')
+}finally{
+loading=false;
+$('saveBtn').disabled=false
+}
+}
+function status(){
+$('status').textContent=user?'☁ Sincronizado: '+user.email:cloud?'☁ Sin iniciar sesión':'● Modo local'
+}
+function openModal(){$('modal').classList.add('show')}
+function closeModal(){$('modal').classList.remove('show')}
+async function connect(config){
+try{
+if(!config.apiKey||!config.projectId||!config.authDomain||!config.appId)throw Error('Faltan datos de configuración.');
+const v='13.4.0';
+const [{initializeApp},{getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut},{getFirestore,doc,getDoc,setDoc}]=await Promise.all([
+import(`https://www.gstatic.com/firebasejs/${v}/firebase-app.js`),
+import(`https://www.gstatic.com/firebasejs/${v}/firebase-auth.js`),
+import(`https://www.gstatic.com/firebasejs/${v}/firebase-firestore.js`)
+]);
+let app=initializeApp(config);
+auth=getAuth(app);
+db=getFirestore(app);
+cloud={doc,getDoc,setDoc,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut};
+$('authArea').classList.remove('hidden');
+$('authMessage').textContent='Conectado. Inicia sesión para sincronizar.';
+onAuthStateChanged(auth,async u=>{
+user=u;
+status();
+$('logoutBtn').classList.toggle('hidden',!u);
+if(!u){
+data=normalize({});
+render()
+}
+if(u){
+try{
+let snap=await getDoc(doc(db,'users',u.uid,'finance','main'));
+if(snap.exists()){
+if(dirty){
+msg('Hay cambios locales sin guardar. Guárdalos antes de cargar datos de la nube.','error')
+}else{
+data=normalize(snap.data());
+localStorage.setItem(key,JSON.stringify(data));
+render();
+msg('Datos cargados de la nube.','ok')
+}
+}else if(data.entries.length){
+msg('No hay datos en la nube. Revisa los datos locales antes de guardarlos.')
+}else{
+data=normalize({});
+render();
+msg('Sesión iniciada. Ya puedes guardar y sincronizar.','ok')
+}
+closeModal()
+}catch(e){
+msg('No se pudieron leer los datos en la nube: '+e.message,'error')
+}
+}
+});
+status()
+}catch(e){
+$('authMessage').textContent='Error: '+e.message;
+openModal()
+}
+}
+selectInit();
+render();
+status();
+$('month').addEventListener('change',e=>{month=+e.target.value;render()});
+$('year').addEventListener('change',e=>{year=+e.target.value;render()});
+$('saveBtn').addEventListener('click',save);
+$('configBtn').addEventListener('click',openModal);
+$('closeModal').addEventListener('click',closeModal);
+$('modal').addEventListener('click',e=>{if(e.target===$('modal'))closeModal()});
+document.addEventListener('click',e=>{
+let a=e.target.closest('[data-add]');
+if(a)add(a.dataset.add);
+let d=e.target.closest('[data-delete]');
+if(d){
+data.entries=data.entries.filter(x=>x.id!==d.dataset.delete);
+mark();
+render()
+}
+});
+document.addEventListener('input',e=>{
+let field=e.target.dataset.field,cat=e.target.dataset.budget;
+if(field){
+let id=e.target.closest('tr')?.dataset.id,entry=data.entries.find(x=>x.id===id);
+if(entry){
+entry[field]=field==='amount'?Number(e.target.value):e.target.value;
+mark()
+}
+}
+if(cat){
+let k=`${year}-${month}`;
+data.budgets[k]??={};
+data.budgets[k][cat]=Math.max(0,Number(e.target.value)||0);
+mark()
+}
+});
+document.addEventListener('change',e=>{
+if(e.target.dataset.field||e.target.dataset.budget)renderStats()
+});
+$('loginBtn').addEventListener('click',async()=>{
+try{await cloud.signInWithEmailAndPassword(auth,$('email').value,$('password').value)}
+catch(e){$('authMessage').textContent=e.message}
+});
+$('registerBtn').addEventListener('click',async()=>{
+try{await cloud.createUserWithEmailAndPassword(auth,$('email').value,$('password').value)}
+catch(e){$('authMessage').textContent=e.message}
+});
+$('logoutBtn').addEventListener('click',async()=>{
+await cloud.signOut(auth);
+$('authMessage').textContent='Sesión cerrada.'
+});
+window.addEventListener('beforeunload',e=>{
+if(dirty){e.preventDefault();e.returnValue=''}
+});
+connect({
+"apiKey":"AIzaSyBrxlzowBBsqU2By637l1oIFlniNEgB69A",
+"authDomain":"mis-finanzas-75faf.firebaseapp.com",
+"projectId":"mis-finanzas-75faf",
+"storageBucket":"mis-finanzas-75faf.firebasestorage.app",
+"messagingSenderId":"294620054434",
+"appId":"1:294620054434:web:030cd16097292be80428fb",
+"measurementId":"G-ZYWLN9PRLE"
+});
+</script>
+</body>
+</html>
